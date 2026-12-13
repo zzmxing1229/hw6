@@ -22,23 +22,24 @@ public:
     using reference = T&;
     using const_pointer = const T*;
     using const_reference = const T&;
+    using size_type = std::size_t;
+    using difference_type = std::ptrdiff_t;
     using iterator = T*;
     using const_iterator = const T*;
-    using difference_type = std::ptrdiff_t;
     using reverse_iterator = std::reverse_iterator<iterator>;
     using const_reverse_iterator = std::reverse_iterator<const_iterator>;
 
 private:
     T* mElements;
-    std::size_t mSize;
+    size_type mSize;
 
 public:
     Dynarray() : mElements{nullptr}, mSize{0} {}
 
-    explicit Dynarray(std::size_t n) : mElements{new T[n]{}}, mSize{n} {}
+    explicit Dynarray(size_type n) : mElements{new T[n]{}}, mSize{n} {}
 
-    Dynarray(std::size_t n, const value_type& x) : mElements{new T[n]}, mSize{n} {
-        for (std::size_t i = 0; i < n; ++i)
+    Dynarray(size_type n, const_reference x) : mElements{new T[n]}, mSize{n} {
+        for (size_type i = 0; i < n; ++i)
             mElements[i] = x;
     }
 
@@ -47,15 +48,16 @@ public:
                   std::forward_iterator_tag,
                   typename std::iterator_traits<ForwardIter>::iterator_category>>>
     Dynarray(ForwardIter begin, ForwardIter end)
-        : mElements{nullptr}, mSize{static_cast<std::size_t>(std::distance(begin, end))} {
+        : mElements{nullptr},
+          mSize{static_cast<size_type>(std::distance(begin, end))} {
         mElements = new T[mSize];
-        std::size_t i = 0;
+        size_type i = 0;
         for (auto it = begin; it != end; ++it, ++i)
             mElements[i] = *it;
     }
 
     Dynarray(const Dynarray& other) : mElements{new T[other.mSize]}, mSize{other.mSize} {
-        for (std::size_t i = 0; i < mSize; ++i)
+        for (size_type i = 0; i < mSize; ++i)
             mElements[i] = other.mElements[i];
     }
 
@@ -64,7 +66,7 @@ public:
             delete[] mElements;
             mSize = other.mSize;
             mElements = new T[mSize];
-            for (std::size_t i = 0; i < mSize; ++i)
+            for (size_type i = 0; i < mSize; ++i)
                 mElements[i] = other.mElements[i];
         }
         return *this;
@@ -97,22 +99,22 @@ public:
     const_iterator cbegin() const { return mElements; }
     const_iterator cend() const { return mElements + mSize; }
     reverse_iterator rbegin() { return reverse_iterator(end()); }
-    const_reverse_iterator rbegin() const { return const_reverse_iterator(end()); }
+    const_reverse_iterator rbegin() const { return const_reverse_iterator(cend()); }
     reverse_iterator rend() { return reverse_iterator(begin()); }
-    const_reverse_iterator rend() const { return const_reverse_iterator(begin()); }
-    const_reverse_iterator crbegin() const { return const_reverse_iterator(end()); }
-    const_reverse_iterator crend() const { return const_reverse_iterator(begin()); }
+    const_reverse_iterator rend() const { return const_reverse_iterator(cbegin()); }
+    const_reverse_iterator crbegin() const { return const_reverse_iterator(cend()); }
+    const_reverse_iterator crend() const { return const_reverse_iterator(cbegin()); }
 
-    std::size_t size() const { return mSize; }
+    size_type size() const { return mSize; }
     bool empty() const { return mSize == 0; }
 
-    reference operator[](std::size_t index) { return mElements[index]; }
-    const_reference operator[](std::size_t index) const { return mElements[index]; }
-    reference at(std::size_t index) {
+    reference operator[](size_type index) { return mElements[index]; }
+    const_reference operator[](size_type index) const { return mElements[index]; }
+    reference at(size_type index) {
         assert(index < mSize);
         return mElements[index];
     }
-    const_reference at(std::size_t index) const {
+    const_reference at(size_type index) const {
         assert(index < mSize);
         return mElements[index];
     }
@@ -123,8 +125,8 @@ public:
     pointer data() { return mElements; }
     const_pointer data() const { return mElements; }
 
-    void fill(const value_type& value) {
-        for (std::size_t i = 0; i < mSize; ++i)
+    void fill(const_reference value) {
+        for (size_type i = 0; i < mSize; ++i)
             mElements[i] = value;
     }
     void swap(Dynarray& other) noexcept {
