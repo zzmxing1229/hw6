@@ -33,20 +33,29 @@ private:
     size_type mSize;
     T* mElements;
 
-    template <typename ForwardIter>
-    static T* copyFromIter(ForwardIter begin, ForwardIter end, size_type n) {
-        T* ptr = new T[n];
-        std::copy(begin, end, ptr);
-        return ptr;
+    void clear() {
+        if (mElements) {
+            for (size_type i = 0; i < mSize; ++i)
+                mElements[i].~T();
+            operator delete[](mElements);
+            mElements = nullptr;
+            mSize = 0;
+        }
     }
 
 public:
     Dynarray() : mSize{0}, mElements{nullptr} {}
 
-    explicit Dynarray(size_type n) : mSize{n}, mElements{new T[n]{}} {}
+    explicit Dynarray(size_type n) : mSize{n}, mElements{static_cast<T*>(operator new[](sizeof(T) * n))} {
+        for (size_type i = 0; i < n; ++i)
+            new (mElements + i) T{};
+    }
 
-    Dynarray(size_type n, const_reference x) : mSize{n}, mElements{new T[n]} {
-        std::fill(mElements, mElements + n, x);
+    Dynarray(size_type n, const_reference x) : mSize{n}, mElements{static_cast<T*>(operator new[](sizeof(T) * n))} {
+        for (size_type i = 0; i < n; ++i) {
+            new (mElements + i) T{};
+            mElements[i] = x;
+        }
     }
 
     template <typename ForwardIter,
@@ -55,18 +64,26 @@ public:
                   typename std::iterator_traits<ForwardIter>::iterator_category>>>
     Dynarray(ForwardIter begin, ForwardIter end)
         : mSize{static_cast<size_type>(std::distance(begin, end))},
-          mElements{copyFromIter(begin, end, mSize)} {}
+          mElements{static_cast<T*>(operator new[](sizeof(T) * mSize))} {
+        size_type i = 0;
+        for (auto it = begin; it != end; ++it, ++i) {
+            new (mElements + i) T{};
+            mElements[i] = *it;
+        }
+    }
 
-    Dynarray(const Dynarray& other) : mSize{other.mSize}, mElements{new T[other.mSize]} {
-        std::copy(other.mElements, other.mElements + mSize, mElements);
+    Dynarray(const Dynarray& other) : mSize{other.mSize}, mElements{static_cast<T*>(operator new[](sizeof(T) * other.mSize))} {
+        for (size_type i = 0; i < mSize; ++i)
+            new (mElements + i) T(other.mElements[i]);
     }
 
     Dynarray& operator=(const Dynarray& other) {
         if (this != &other) {
-            delete[] mElements;
+            clear();
             mSize = other.mSize;
-            mElements = new T[mSize];
-            std::copy(other.mElements, other.mElements + mSize, mElements);
+            mElements = static_cast<T*>(operator new[](sizeof(T) * mSize));
+            for (size_type i = 0; i < mSize; ++i)
+                new (mElements + i) T(other.mElements[i]);
         }
         return *this;
     }
@@ -78,7 +95,7 @@ public:
 
     Dynarray& operator=(Dynarray&& other) noexcept {
         if (this != &other) {
-            delete[] mElements;
+            clear();
             mElements = other.mElements;
             mSize = other.mSize;
             other.mElements = nullptr;
@@ -88,7 +105,7 @@ public:
     }
 
     ~Dynarray() {
-        delete[] mElements;
+        clear();
     }
 
     iterator begin() { return mElements; }
@@ -125,7 +142,8 @@ public:
     const_pointer data() const { return mElements; }
 
     void fill(const_reference value) {
-        std::fill(mElements, mElements + mSize, value);
+        for (size_type i = 0; i < mSize; ++i)
+            mElements[i] = value;
     }
     void swap(Dynarray& other) noexcept {
         std::swap(mElements, other.mElements);
