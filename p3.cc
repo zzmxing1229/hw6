@@ -1,110 +1,181 @@
-#ifndef EXPR_TYPE_CHECK_HPP
-#define EXPR_TYPE_CHECK_HPP
+#ifndef DYNARRAY_HPP
+#define DYNARRAY_HPP
 
-#include "expr.hpp"
+#include <algorithm>
+#include <cassert>
+#include <cstddef>
+#include <iostream>
+#include <iterator>
+#include <memory>
+#include <type_traits>
+#include <utility>
 
-class TypeCheckVisitor : public ExprNodeVisitor {
-  static bool isNumeric(ExprType t) {
-    return t == ExprType::Integer || t == ExprType::Float;
-  }
-
-  static ExprType commonType(ExprType a, ExprType b) {
-    if (a == b)
-      return a;
-    if (isNumeric(a) && isNumeric(b))
-      return ExprType::Float;
-    return ExprType::ErrorType;
-  }
+template <typename T>
+class Dynarray {
+    static_assert(!std::is_reference_v<T>, "T cannot be a reference type");
+    static_assert(!std::is_const_v<T> && !std::is_volatile_v<T>,
+                  "T cannot be const or volatile");
 
 public:
-  void visit(Variable &) override {}
-  void visit(IntegerConstant &) override {}
-  void visit(FloatConstant &) override {}
-  void visit(BooleanConstant &) override {}
+    using value_type = T;
+    using pointer = T*;
+    using reference = T&;
+    using const_pointer = const T*;
+    using const_reference = const T&;
+    using size_type = std::size_t;
+    using difference_type = std::ptrdiff_t;
+    using iterator = T*;
+    using const_iterator = const T*;
+    using reverse_iterator = std::reverse_iterator<iterator>;
+    using const_reverse_iterator = std::reverse_iterator<const_iterator>;
 
-  void visit(UnaryArithOp &node) override {
-    node.getOperand().accept(*this);
-    ExprType t = node.getOperand().getType();
-    node.setType(isNumeric(t) ? t : ExprType::ErrorType);
-  }
+private:
+    size_type mSize;
+    T* mElements;
 
-  void visit(LogicalNotOp &node) override {
-    node.getOperand().accept(*this);
-    node.setType(node.getOperand().getType() == ExprType::Boolean
-                     ? ExprType::Boolean
-                     : ExprType::ErrorType);
-  }
-
-  void visit(BinaryArithOp &node) override {
-    node.getLHS().accept(*this);
-    node.getRHS().accept(*this);
-    ExprType l = node.getLHS().getType();
-    ExprType r = node.getRHS().getType();
-    if (!isNumeric(l) || !isNumeric(r))
-      node.setType(ExprType::ErrorType);
-    else if (node.getOpKind() == OperatorKind::BinaryDivide)
-      node.setType(ExprType::Float);
-    else
-      node.setType(commonType(l, r));
-  }
-
-  void visit(EqualityOp &node) override {
-    node.getLHS().accept(*this);
-    node.getRHS().accept(*this);
-    ExprType l = node.getLHS().getType();
-    ExprType r = node.getRHS().getType();
-    if (l == ExprType::ErrorType || r == ExprType::ErrorType || l != r) {
-      node.setType(ExprType::ErrorType);
-    } else {
-      node.setType(ExprType::Boolean);
+    template <typename ForwardIter>
+    static T* copyFromIter(ForwardIter begin, ForwardIter end, size_type n) {
+        T* ptr = new T[n];
+        std::copy(begin, end, ptr);
+        return ptr;
     }
-  }
 
-  void visit(RelationalOp &node) override {
-    node.getLHS().accept(*this);
-    node.getRHS().accept(*this);
-    ExprType l = node.getLHS().getType();
-    ExprType r = node.getRHS().getType();
-    if (isNumeric(l) && isNumeric(r)) {
-      node.setType(ExprType::Boolean);
-    } else {
-      node.setType(ExprType::ErrorType);
-    }
-  }
+public:
+    Dynarray() : mSize{0}, mElements{nullptr} {}
 
-  void visit(BinaryLogicalOp &node) override {
-    node.getLHS().accept(*this);
-    node.getRHS().accept(*this);
-    if (node.getLHS().getType() == ExprType::Boolean &&
-        node.getRHS().getType() == ExprType::Boolean) {
-      node.setType(ExprType::Boolean);
-    } else {
-      node.setType(ExprType::ErrorType);
-    }
-  }
+    explicit Dynarray(size_type n) : mSize{n}, mElements{new T[n]{}} {}
 
-  void visit(ConditionalOp &node) override {
-    node.getCondition().accept(*this);
-    node.getExprTrue().accept(*this);
-    node.getExprFalse().accept(*this);
-    ExprType c = node.getCondition().getType();
-    ExprType t = node.getExprTrue().getType();
-    ExprType f = node.getExprFalse().getType();
-    if (c == ExprType::ErrorType || t == ExprType::ErrorType || f == ExprType::ErrorType) {
-      node.setType(ExprType::ErrorType);
-      return;
+    Dynarray(size_type n, const_reference x) : mSize{n}, mElements{new T[n]} {
+        std::fill(mElements, mElements + n, x);
     }
-    if (c != ExprType::Boolean) {
-      node.setType(ExprType::ErrorType);
-      return;
+
+    template <typename ForwardIter,
+              typename = std::enable_if_t<std::is_base_of_v<
+                  std::forward_iterator_tag,
+                  typename std::iterator_traits<ForwardIter>::iterator_category>>>
+    Dynarray(ForwardIter begin, ForwardIter end)
+        : mSize{static_cast<size_type>(std::distance(begin, end))},
+          mElements{copyFromIter(begin, end, mSize)} {}
+
+    Dynarray(const Dynarray& other) : mSize{other.mSize}, mElements{new T[other.mSize]} {
+        std::copy(other.mElements, other.mElements + mSize, mElements);
     }
-    node.setType(commonType(t, f));
-  }
+
+    Dynarray& operator=(const Dynarray& other) {
+        if (this != &other) {
+            delete[] mElements;
+            mSize = other.mSize;
+            mElements = new T[mSize];
+            std::copy(other.mElements, other.mElements + mSize, mElements);
+        }
+        return *this;
+    }
+
+    Dynarray(Dynarray&& other) noexcept : mSize{other.mSize}, mElements{other.mElements} {
+        other.mElements = nullptr;
+        other.mSize = 0;
+    }
+
+    Dynarray& operator=(Dynarray&& other) noexcept {
+        if (this != &other) {
+            delete[] mElements;
+            mElements = other.mElements;
+            mSize = other.mSize;
+            other.mElements = nullptr;
+            other.mSize = 0;
+        }
+        return *this;
+    }
+
+    ~Dynarray() {
+        delete[] mElements;
+    }
+
+    iterator begin() { return mElements; }
+    const_iterator begin() const { return mElements; }
+    iterator end() { return mElements + mSize; }
+    const_iterator end() const { return mElements + mSize; }
+    const_iterator cbegin() const { return mElements; }
+    const_iterator cend() const { return mElements + mSize; }
+    reverse_iterator rbegin() { return reverse_iterator(end()); }
+    const_reverse_iterator rbegin() const { return const_reverse_iterator(cend()); }
+    reverse_iterator rend() { return reverse_iterator(begin()); }
+    const_reverse_iterator rend() const { return const_reverse_iterator(cbegin()); }
+    const_reverse_iterator crbegin() const { return const_reverse_iterator(cend()); }
+    const_reverse_iterator crend() const { return const_reverse_iterator(cbegin()); }
+
+    size_type size() const { return mSize; }
+    bool empty() const { return mSize == 0; }
+
+    reference operator[](size_type index) { return mElements[index]; }
+    const_reference operator[](size_type index) const { return mElements[index]; }
+    reference at(size_type index) {
+        assert(index < mSize);
+        return mElements[index];
+    }
+    const_reference at(size_type index) const {
+        assert(index < mSize);
+        return mElements[index];
+    }
+    reference front() { return mElements[0]; }
+    const_reference front() const { return mElements[0]; }
+    reference back() { return mElements[mSize - 1]; }
+    const_reference back() const { return mElements[mSize - 1]; }
+    pointer data() { return mElements; }
+    const_pointer data() const { return mElements; }
+
+    void fill(const_reference value) {
+        std::fill(mElements, mElements + mSize, value);
+    }
+    void swap(Dynarray& other) noexcept {
+        std::swap(mElements, other.mElements);
+        std::swap(mSize, other.mSize);
+    }
 };
 
-void typeCheck(Expr &expr) {
-  TypeCheckVisitor visitor;
-  expr.accept(visitor);
+template <typename T>
+bool operator==(const Dynarray<T>& lhs, const Dynarray<T>& rhs) {
+    return std::equal(lhs.begin(), lhs.end(), rhs.begin(), rhs.end());
 }
 
-#endif // EXPR_TYPE_CHECK_HPP
+template <typename T>
+bool operator!=(const Dynarray<T>& lhs, const Dynarray<T>& rhs) {
+    return !(lhs == rhs);
+}
+
+template <typename T>
+bool operator<(const Dynarray<T>& lhs, const Dynarray<T>& rhs) {
+    return std::lexicographical_compare(lhs.begin(), lhs.end(), rhs.begin(), rhs.end());
+}
+
+template <typename T>
+bool operator<=(const Dynarray<T>& lhs, const Dynarray<T>& rhs) {
+    return !(rhs < lhs);
+}
+
+template <typename T>
+bool operator>(const Dynarray<T>& lhs, const Dynarray<T>& rhs) {
+    return rhs < lhs;
+}
+
+template <typename T>
+bool operator>=(const Dynarray<T>& lhs, const Dynarray<T>& rhs) {
+    return !(lhs < rhs);
+}
+
+template <typename T>
+std::ostream& operator<<(std::ostream& os, const Dynarray<T>& arr) {
+    os << "{";
+    for (std::size_t i = 0; i < arr.size(); ++i) {
+        if (i > 0) os << ", ";
+        os << arr[i];
+    }
+    os << "}";
+    return os;
+}
+
+template <typename ForwardIter>
+Dynarray(ForwardIter, ForwardIter)
+    -> Dynarray<typename std::iterator_traits<ForwardIter>::value_type>;
+
+#endif // DYNARRAY_HPP
