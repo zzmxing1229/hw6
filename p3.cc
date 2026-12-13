@@ -30,8 +30,8 @@ public:
     using const_reverse_iterator = std::reverse_iterator<const_iterator>;
 
 private:
-    T* mElements;
     size_type mSize;
+    T* mElements;
 
     template <typename ForwardIter>
     static T* copyFromIter(ForwardIter begin, ForwardIter end, size_type n) {
@@ -41,11 +41,11 @@ private:
     }
 
 public:
-    Dynarray() : mElements{nullptr}, mSize{0} {}
+    Dynarray() : mSize{0}, mElements{nullptr} {}
 
-    explicit Dynarray(size_type n) : mElements{new T[n]{}}, mSize{n} {}
+    explicit Dynarray(size_type n) : mSize{n}, mElements{new T[n]{}} {}
 
-    Dynarray(size_type n, const_reference x) : mElements{new T[n]}, mSize{n} {
+    Dynarray(size_type n, const_reference x) : mSize{n}, mElements{new T[n]} {
         std::fill(mElements, mElements + n, x);
     }
 
@@ -57,7 +57,7 @@ public:
         : mSize{static_cast<size_type>(std::distance(begin, end))},
           mElements{copyFromIter(begin, end, mSize)} {}
 
-    Dynarray(const Dynarray& other) : mElements{new T[other.mSize]}, mSize{other.mSize} {
+    Dynarray(const Dynarray& other) : mSize{other.mSize}, mElements{new T[other.mSize]} {
         std::copy(other.mElements, other.mElements + mSize, mElements);
     }
 
@@ -71,7 +71,7 @@ public:
         return *this;
     }
 
-    Dynarray(Dynarray&& other) noexcept : mElements{other.mElements}, mSize{other.mSize} {
+    Dynarray(Dynarray&& other) noexcept : mSize{other.mSize}, mElements{other.mElements} {
         other.mElements = nullptr;
         other.mSize = 0;
     }
@@ -166,7 +166,7 @@ bool operator>=(const Dynarray<T>& lhs, const Dynarray<T>& rhs) {
 template <typename T>
 std::ostream& operator<<(std::ostream& os, const Dynarray<T>& arr) {
     os << "{";
-    for (size_type i = 0; i < arr.size(); ++i) {
+    for (std::size_t i = 0; i < arr.size(); ++i) {
         if (i > 0) os << ", ";
         os << arr[i];
     }
