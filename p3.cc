@@ -161,7 +161,7 @@ bool operator>=(const Dynarray<T>& lhs, const Dynarray<T>& rhs) {
 template <typename T>
 std::ostream& operator<<(std::ostream& os, const Dynarray<T>& arr) {
     os << "{";
-    for (size_type i = 0; i < arr.size(); ++i) {
+    for (std::size_t i = 0; i < arr.size(); ++i) {
         if (i > 0) os << ", ";
         os << arr[i];
     }
