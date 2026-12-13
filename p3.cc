@@ -2,7 +2,7 @@
 #define DYNARRAY_HPP
 
 #include <algorithm>
-#include <cassert>
+#include <stdexcept>
 #include <cstddef>
 #include <iostream>
 #include <iterator>
@@ -12,9 +12,9 @@
 
 template <typename T>
 class Dynarray {
-    static_assert(!std::is_reference_v<T>, "T cannot be a reference type");
-    static_assert(!std::is_const_v<T> && !std::is_volatile_v<T>,
-                  "T cannot be const or volatile");
+    static_assert(!std::is_reference_v<T>, "Dynarray value_type cannot be a reference type");
+    static_assert(!std::is_const_v<T>, "Dynarray value_type cannot be const");
+    static_assert(!std::is_volatile_v<T>, "Dynarray value_type cannot be volatile");
 
 public:
     using value_type = T;
@@ -38,7 +38,7 @@ public:
 
     explicit Dynarray(size_type n) : mSize{n}, mElements{new T[n]{}} {}
 
-    Dynarray(size_type n, const_reference x) : mSize{n}, mElements{new T[n]{}} {
+    Dynarray(size_type n, const_reference x) : Dynarray(n) {
         std::fill(mElements, mElements + n, x);
     }
 
@@ -47,21 +47,18 @@ public:
                   std::forward_iterator_tag,
                   typename std::iterator_traits<ForwardIter>::iterator_category>>>
     Dynarray(ForwardIter begin, ForwardIter end)
-        : mSize{static_cast<size_type>(std::distance(begin, end))},
-          mElements{new T[mSize]{}} {
+        : Dynarray(static_cast<size_type>(std::distance(begin, end))) {
         std::copy(begin, end, mElements);
     }
 
-    Dynarray(const Dynarray& other) : mSize{other.mSize}, mElements{new T[other.mSize]} {
+    Dynarray(const Dynarray& other) : Dynarray(other.mSize) {
         std::copy(other.mElements, other.mElements + mSize, mElements);
     }
 
     Dynarray& operator=(const Dynarray& other) {
         if (this != &other) {
-            delete[] mElements;
-            mSize = other.mSize;
-            mElements = new T[mSize];
-            std::copy(other.mElements, other.mElements + mSize, mElements);
+            Dynarray copy(other);
+            swap(copy);
         }
         return *this;
     }
@@ -105,11 +102,15 @@ public:
     reference operator[](size_type index) { return mElements[index]; }
     const_reference operator[](size_type index) const { return mElements[index]; }
     reference at(size_type index) {
-        assert(index < mSize);
+        if (index >= mSize) {
+            throw std::out_of_range{"Dynarray index out of range!"};
+        }
         return mElements[index];
     }
     const_reference at(size_type index) const {
-        assert(index < mSize);
+        if (index >= mSize) {
+            throw std::out_of_range{"Dynarray index out of range!"};
+        }
         return mElements[index];
     }
     reference front() { return mElements[0]; }
@@ -160,12 +161,12 @@ bool operator>=(const Dynarray<T>& lhs, const Dynarray<T>& rhs) {
 
 template <typename T>
 std::ostream& operator<<(std::ostream& os, const Dynarray<T>& arr) {
-    os << "{";
+    os << '[';
     for (std::size_t i = 0; i < arr.size(); ++i) {
         if (i > 0) os << ", ";
         os << arr[i];
     }
-    os << "}";
+    os << ']';
     return os;
 }
 
