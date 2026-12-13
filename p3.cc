@@ -130,7 +130,7 @@ public:
 
 template <typename T>
 bool operator==(const Dynarray<T>& lhs, const Dynarray<T>& rhs) {
-    return lhs.size() == rhs.size() && std::equal(lhs.begin(), lhs.end(), rhs.begin());
+    return std::equal(lhs.begin(), lhs.end(), rhs.begin(), rhs.end());
 }
 
 template <typename T>
