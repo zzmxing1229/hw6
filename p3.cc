@@ -33,14 +33,20 @@ private:
     T* mElements;
     size_type mSize;
 
+    template <typename ForwardIter>
+    static T* copyFromIter(ForwardIter begin, ForwardIter end, size_type n) {
+        T* ptr = new T[n];
+        std::copy(begin, end, ptr);
+        return ptr;
+    }
+
 public:
     Dynarray() : mElements{nullptr}, mSize{0} {}
 
     explicit Dynarray(size_type n) : mElements{new T[n]{}}, mSize{n} {}
 
     Dynarray(size_type n, const_reference x) : mElements{new T[n]}, mSize{n} {
-        for (size_type i = 0; i < n; ++i)
-            mElements[i] = x;
+        std::fill(mElements, mElements + n, x);
     }
 
     template <typename ForwardIter,
@@ -48,17 +54,11 @@ public:
                   std::forward_iterator_tag,
                   typename std::iterator_traits<ForwardIter>::iterator_category>>>
     Dynarray(ForwardIter begin, ForwardIter end)
-        : mElements{nullptr},
-          mSize{static_cast<size_type>(std::distance(begin, end))} {
-        mElements = new T[mSize];
-        size_type i = 0;
-        for (auto it = begin; it != end; ++it, ++i)
-            mElements[i] = *it;
-    }
+        : mSize{static_cast<size_type>(std::distance(begin, end))},
+          mElements{copyFromIter(begin, end, mSize)} {}
 
     Dynarray(const Dynarray& other) : mElements{new T[other.mSize]}, mSize{other.mSize} {
-        for (size_type i = 0; i < mSize; ++i)
-            mElements[i] = other.mElements[i];
+        std::copy(other.mElements, other.mElements + mSize, mElements);
     }
 
     Dynarray& operator=(const Dynarray& other) {
@@ -66,8 +66,7 @@ public:
             delete[] mElements;
             mSize = other.mSize;
             mElements = new T[mSize];
-            for (size_type i = 0; i < mSize; ++i)
-                mElements[i] = other.mElements[i];
+            std::copy(other.mElements, other.mElements + mSize, mElements);
         }
         return *this;
     }
@@ -126,8 +125,7 @@ public:
     const_pointer data() const { return mElements; }
 
     void fill(const_reference value) {
-        for (size_type i = 0; i < mSize; ++i)
-            mElements[i] = value;
+        std::fill(mElements, mElements + mSize, value);
     }
     void swap(Dynarray& other) noexcept {
         std::swap(mElements, other.mElements);
@@ -137,10 +135,7 @@ public:
 
 template <typename T>
 bool operator==(const Dynarray<T>& lhs, const Dynarray<T>& rhs) {
-    if (lhs.size() != rhs.size()) return false;
-    for (std::size_t i = 0; i < lhs.size(); ++i)
-        if (!(lhs[i] == rhs[i])) return false;
-    return true;
+    return lhs.size() == rhs.size() && std::equal(lhs.begin(), lhs.end(), rhs.begin());
 }
 
 template <typename T>
@@ -150,12 +145,7 @@ bool operator!=(const Dynarray<T>& lhs, const Dynarray<T>& rhs) {
 
 template <typename T>
 bool operator<(const Dynarray<T>& lhs, const Dynarray<T>& rhs) {
-    std::size_t minSize = std::min(lhs.size(), rhs.size());
-    for (std::size_t i = 0; i < minSize; ++i) {
-        if (lhs[i] < rhs[i]) return true;
-        if (rhs[i] < lhs[i]) return false;
-    }
-    return lhs.size() < rhs.size();
+    return std::lexicographical_compare(lhs.begin(), lhs.end(), rhs.begin(), rhs.end());
 }
 
 template <typename T>
@@ -176,7 +166,7 @@ bool operator>=(const Dynarray<T>& lhs, const Dynarray<T>& rhs) {
 template <typename T>
 std::ostream& operator<<(std::ostream& os, const Dynarray<T>& arr) {
     os << "{";
-    for (std::size_t i = 0; i < arr.size(); ++i) {
+    for (size_type i = 0; i < arr.size(); ++i) {
         if (i > 0) os << ", ";
         os << arr[i];
     }
